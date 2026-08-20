@@ -2,13 +2,6 @@
 #ifndef SJTU_BIGINTEGER
 #define SJTU_BIGINTEGER
 
-// Integer 1:
-// Implement a signed big integer class that only needs to support simple addition and subtraction
-
-// Integer 2:
-// Implement a signed big integer class that supports addition, subtraction, multiplication, and division, and overload related operators
-
-// Do not use any header files other than the following
 #include <complex>
 #include <cstdio>
 #include <cstring>
@@ -18,8 +11,6 @@
 #include <algorithm>
 #include <cmath>
 
-// Do not use "using namespace std;"
-
 namespace sjtu {
 
 using digit_t = long long;
@@ -27,29 +18,26 @@ constexpr digit_t BASE = 1000000000;
 constexpr int BASE_DIGITS = 9;
 
 class int2048 {
-    std::vector<digit_t> digits;  // Stores digits in reverse order (LSB first)
-    bool negative;                 // true if number is negative
+    std::vector<digit_t> digits;  // LSB first (index 0 = least significant digit)
+    bool negative;
 
     void trim();
     int abs_compare(const int2048 &other) const;
     
     static int2048 abs_add(const int2048 &a, const int2048 &b);
-    static int2048 abs_subtract(const int2048 &a, const int2048 &b);
+    static int2048 abs_subtract(const int2048 &a, const int2048 &b);  // |a| >= |b|
     static int2048 abs_multiply(const int2048 &a, const int2048 &b);
     static std::pair<int2048, int2048> abs_divide(const int2048 &dividend, const int2048 &divisor);
     
-    static void fft(std::vector<std::complex<double>> & a, bool invert);
+    static void fft(std::vector<std::complex<long double>> & a, bool invert);
     static int2048 abs_multiply_fft(const int2048 &a, const int2048 &b);
-    static int2048 abs_multiply_simple(const int2048 &a, const int2048 &b);
     
-    static std::pair<int2048, digit_t> abs_divide_single(const int2048 &a, digit_t b);
-    static int compare_q_times_b(const std::vector<digit_t> &a, const std::vector<digit_t> &b, int j, digit_t q);
-    static void subtract_q_times_b(std::vector<digit_t> &a, const std::vector<digit_t> &b, int j, digit_t q);
-    static std::pair<int2048, int2048> abs_divide_normalized(
-        std::vector<digit_t> a, const std::vector<digit_t> &b, digit_t d, int m, int n);
+    // Helper: multiply by single digit (0 <= d < BASE)
+    static int2048 multiply_by_digit(const int2048 &a, digit_t d);
+    // Helper: multiply by BASE^power (shift left by power digits)
+    static int2048 shift_left(const int2048 &a, int power);
 
 public:
-    // Constructors
     int2048();
     int2048(long long);
     int2048(const std::string &);
@@ -57,31 +45,15 @@ public:
     ~int2048() = default;
 
     bool is_zero() const;
-
-    // The parameter types of the following functions are for reference only, you can choose to use constant references or not
-    // If needed, you can add other required functions yourself
-    // ===================================
-    // Integer1
-    // ===================================
-
-    // Read a big integer
+    
     void read(const std::string &);
-    // Output the stored big integer, no need for newline
     void print();
 
-    // Add a big integer
     int2048 &add(const int2048 &);
-    // Return the sum of two big integers
     friend int2048 add(int2048, const int2048 &);
 
-    // Subtract a big integer
     int2048 &minus(const int2048 &);
-    // Return the difference of two big integers
     friend int2048 minus(int2048, const int2048 &);
-
-    // ===================================
-    // Integer2
-    // ===================================
 
     int2048 operator+() const;
     int2048 operator-() const;
@@ -193,18 +165,16 @@ void int2048::read(const std::string &s) {
         start = 1;
     }
 
-    // Skip leading zeros
     while (start < s.size() && s[start] == '0') {
         start++;
     }
 
     if (start == s.size()) {
         digits.push_back(0);
-        negative = false;  // -0 is 0
+        negative = false;
         return;
     }
 
-    // Read digits from the end, BASE_DIGITS at a time
     for (int i = s.size(); i > (int)start; i -= BASE_DIGITS) {
         int begin = std::max((int)start, i - BASE_DIGITS);
         std::string num_str = s.substr(begin, i - begin);
@@ -233,8 +203,8 @@ void int2048::print() {
 
 int2048 int2048::abs_add(const int2048 &a, const int2048 &b) {
     int2048 result;
-    result.negative = false;
     result.digits.clear();
+    result.negative = false;
     
     digit_t carry = 0;
     size_t max_len = std::max(a.digits.size(), b.digits.size());
@@ -251,8 +221,8 @@ int2048 int2048::abs_add(const int2048 &a, const int2048 &b) {
 
 int2048 int2048::abs_subtract(const int2048 &a, const int2048 &b) {
     int2048 result;
-    result.negative = false;
     result.digits.clear();
+    result.negative = false;
     
     digit_t borrow = 0;
     for (size_t i = 0; i < a.digits.size(); ++i) {
@@ -270,7 +240,7 @@ int2048 int2048::abs_subtract(const int2048 &a, const int2048 &b) {
     return result;
 }
 
-void int2048::fft(std::vector<std::complex<double>> & a, bool invert) {
+void int2048::fft(std::vector<std::complex<long double>> & a, bool invert) {
     int n = a.size();
     for (int i = 1, j = 0; i < n; i++) {
         int bit = n >> 1;
@@ -282,12 +252,12 @@ void int2048::fft(std::vector<std::complex<double>> & a, bool invert) {
     }
 
     for (int len = 2; len <= n; len <<= 1) {
-        double ang = 2 * M_PI / len * (invert ? -1 : 1);
-        std::complex<double> wlen(cos(ang), sin(ang));
+        long double ang = 2 * acosl(-1.0L) / len * (invert ? -1 : 1);
+        std::complex<long double> wlen(cosl(ang), sinl(ang));
         for (int i = 0; i < n; i += len) {
-            std::complex<double> w(1);
+            std::complex<long double> w(1);
             for (int j = 0; j < len / 2; j++) {
-                std::complex<double> u = a[i+j], v = a[i+j+len/2] * w;
+                std::complex<long double> u = a[i+j], v = a[i+j+len/2] * w;
                 a[i+j] = u + v;
                 a[i+j+len/2] = u - v;
                 w *= wlen;
@@ -295,7 +265,7 @@ void int2048::fft(std::vector<std::complex<double>> & a, bool invert) {
         }
     }
     if (invert) {
-        for (std::complex<double> & x : a)
+        for (std::complex<long double> & x : a)
             x /= n;
     }
 }
@@ -304,7 +274,7 @@ int2048 int2048::abs_multiply_fft(const int2048 &a, const int2048 &b) {
     std::vector<long long> fa(a.digits.begin(), a.digits.end());
     std::vector<long long> fb(b.digits.begin(), b.digits.end());
     
-    std::vector<std::complex<double>> ca(fa.begin(), fa.end()), cb(fb.begin(), fb.end());
+    std::vector<std::complex<long double>> ca(fa.begin(), fa.end()), cb(fb.begin(), fb.end());
     int n = 1;
     while (n < (int)(a.digits.size() + b.digits.size())) 
         n <<= 1;
@@ -323,7 +293,7 @@ int2048 int2048::abs_multiply_fft(const int2048 &a, const int2048 &b) {
     
     long long carry = 0;
     for (int i = 0; i < n; i++) {
-        long long val = carry + (long long)(ca[i].real() + 0.5);
+        long long val = carry + (long long)(ca[i].real() + 0.5L);
         result.digits[i] = val % BASE;
         carry = val / BASE;
     }
@@ -332,18 +302,23 @@ int2048 int2048::abs_multiply_fft(const int2048 &a, const int2048 &b) {
     return result;
 }
 
-int2048 int2048::abs_multiply_simple(const int2048 &a, const int2048 &b) {
+int2048 int2048::abs_multiply(const int2048 &a, const int2048 &b) {
+    // Only use FFT for very large numbers to avoid precision issues
+    if (a.digits.size() > 2000 && b.digits.size() > 2000) {
+        return abs_multiply_fft(a, b);
+    }
+    
     int2048 result;
     result.negative = false;
     result.digits.resize(a.digits.size() + b.digits.size(), 0);
     
     for (size_t i = 0; i < a.digits.size(); ++i) {
-        digit_t carry = 0;
+        __int128 carry = 0;
         for (size_t j = 0; j < b.digits.size() || carry; ++j) {
-            digit_t product = result.digits[i + j];
-            if (j < b.digits.size()) product += a.digits[i] * b.digits[j];
+            __int128 product = result.digits[i + j];
+            if (j < b.digits.size()) product += (__int128)a.digits[i] * b.digits[j];
             product += carry;
-            result.digits[i + j] = product % BASE;
+            result.digits[i + j] = (digit_t)(product % BASE);
             carry = product / BASE;
         }
     }
@@ -352,205 +327,169 @@ int2048 int2048::abs_multiply_simple(const int2048 &a, const int2048 &b) {
     return result;
 }
 
-int2048 int2048::abs_multiply(const int2048 &a, const int2048 &b) {
-    // Use FFT for larger numbers to get O(n log n) complexity
-    if (a.digits.size() > 100 && b.digits.size() > 100) {
-        return abs_multiply_fft(a, b);
-    }
-    return abs_multiply_simple(a, b);
-}
-
-std::pair<int2048, digit_t> int2048::abs_divide_single(const int2048 &a, digit_t b) {
-    int2048 quotient;
-    quotient.negative = false;
-    quotient.digits.resize(a.digits.size());
-    
-    digit_t carry = 0;
-    for (int i = a.digits.size() - 1; i >= 0; --i) {
-        __int128 current = (__int128)carry * BASE + a.digits[i];
-        quotient.digits[i] = (digit_t)(current / b);
-        carry = (digit_t)(current % b);
+int2048 int2048::multiply_by_digit(const int2048 &a, digit_t d) {
+    if (d == 0) {
+        return int2048(0);
     }
     
-    quotient.trim();
-    return {quotient, carry};
-}
-
-int int2048::compare_q_times_b(const std::vector<digit_t> &a, const std::vector<digit_t> &b, int j, digit_t q) {
-    int n = b.size();
-    std::vector<digit_t> product;
+    int2048 result;
+    result.digits.clear();
+    result.negative = false;
+    
     __int128 carry = 0;
-    
-    for (int i = 0; i < n || carry; ++i) {
-        __int128 p = carry;
-        if (i < n) p += (__int128)q * b[i];
-        product.push_back((digit_t)(p % BASE));
-        carry = p / BASE;
+    for (size_t i = 0; i < a.digits.size() || carry; ++i) {
+        __int128 val = carry;
+        if (i < a.digits.size()) val += (__int128)a.digits[i] * d;
+        result.digits.push_back((digit_t)(val % BASE));
+        carry = val / BASE;
     }
     
-    while (product.size() > 1 && product.back() == 0)
-        product.pop_back();
-    
-    // Compare product with a[j:...]
-    int a_relevant = a.size() - j;
-    int p_size = product.size();
-    
-    if (a_relevant > p_size) return 1;
-    if (a_relevant < p_size) return -1;
-    
-    for (int i = p_size - 1; i >= 0; --i) {
-        digit_t a_digit = (j + i < (int)a.size()) ? a[j + i] : 0;
-        if (a_digit != product[i]) {
-            return a_digit > product[i] ? 1 : -1;
-        }
-    }
-    return 0;
+    result.trim();
+    return result;
 }
 
-void int2048::subtract_q_times_b(std::vector<digit_t> &a, const std::vector<digit_t> &b, int j, digit_t q) {
-    int n = b.size();
-    __int128 borrow = 0;
-    
-    for (int i = 0; i < n || borrow; ++i) {
-        __int128 val = (j + i < (int)a.size() ? a[j + i] : 0) - borrow;
-        borrow = 0;
-        if (i < n) val -= (__int128)q * b[i];
-        
-        if (val < 0) {
-            val += BASE;
-            borrow = 1;
-        }
-        
-        while (j + i >= (int)a.size())
-            a.push_back(0);
-        a[j + i] = (digit_t)(val % BASE);
-        borrow += val / BASE;
-    }
-}
-
-std::pair<int2048, int2048> int2048::abs_divide_normalized(
-    std::vector<digit_t> a, const std::vector<digit_t> &b, digit_t d, int m, int n) {
-    
-    int2048 quotient;
-    quotient.negative = false;
-    quotient.digits.resize(m + 1, 0);
-    
-    // Ensure a has enough space
-    while ((int)a.size() < m + n + 1)
-        a.push_back(0);
-    
-    for (int j = m; j >= 0; --j) {
-        // Estimate q using highest 2 digits
-        __int128 ah = 0;
-        if (j + n < (int)a.size()) ah = a[j + n];
-        ah = ah * BASE + a[j + n - 1];
-        digit_t bh = b.back();
-        
-        __int128 q = ah / bh;
-        if (q >= BASE) q = BASE - 1;
-        
-        // Adjust q downward if it's too large
-        while (q > 0) {
-            int cmp = compare_q_times_b(a, b, j, (digit_t)q);
-            if (cmp >= 0) break;  // q*b <= a[j:], q is good
-            q--;
-        }
-        
-        quotient.digits[j] = (digit_t)q;
-        
-        if (q > 0) {
-            // Subtract q*b from a starting at j
-            std::vector<digit_t> temp;
-            __int128 borrow = 0;
-            
-            for (int i = 0; i < n + 2 || borrow; ++i) {
-                __int128 val = (j + i < (int)a.size() ? a[j + i] : 0) - borrow;
-                borrow = 0;
-                if (i < n) val -= q * b[i];
-                
-                if (val < 0) {
-                    val += BASE;
-                    borrow = 1;
-                }
-                
-                if (j + i < (int)a.size())
-                    a[j + i] = (digit_t)(val % BASE);
-                else
-                    a.push_back((digit_t)(val % BASE));
-                borrow += val / BASE;
-            }
-        }
+int2048 int2048::shift_left(const int2048 &a, int power) {
+    if (power <= 0 || a.is_zero()) {
+        return a;
     }
     
-    quotient.trim();
-    
-    // Compute remainder from a
-    int2048 remainder;
-    remainder.negative = false;
-    remainder.digits = a;
-    remainder.trim();
-    
-    // Denormalize remainder if we multiplied by d
-    if (d > 1) {
-        auto [new_rem, _] = abs_divide_single(remainder, d);
-        remainder = new_rem;
-    }
-    
-    return {quotient, remainder};
+    int2048 result = a;
+    result.digits.insert(result.digits.begin(), power, 0);
+    return result;
 }
 
 std::pair<int2048, int2048> int2048::abs_divide(const int2048 &dividend, const int2048 &divisor) {
     int cmp = dividend.abs_compare(divisor);
     if (cmp < 0) {
-        int2048 zero(0);
-        return {zero, dividend};
+        return {int2048(0), dividend};
     }
     if (cmp == 0) {
-        int2048 zero(0);
-        int2048 one(1);
-        return {one, zero};
-    }
-
-    // Optimize: if divisor is small, use simple division
-    if (divisor.digits.size() == 1) {
-        auto [quotient, remainder_digit] = abs_divide_single(dividend, divisor.digits[0]);
-        int2048 remainder(remainder_digit);
-        return {quotient, remainder};
+        return {int2048(1), int2048(0)};
     }
 
     int n = divisor.digits.size();
     int m = dividend.digits.size() - n;
 
-    std::vector<digit_t> a = dividend.digits;
-    const std::vector<digit_t> &b = divisor.digits;
-
-    // Normalize - ensure divisor's highest digit >= BASE/2
-    digit_t d = BASE / (b.back() + 1);
-    if (d > 1) {
-        // Multiply a and b by d
-        digit_t carry = 0;
-        for (size_t i = 0; i < a.size() || carry; ++i) {
-            if (i >= a.size()) a.push_back(0);
-            __int128 val = (__int128)a[i] * d + carry;
-            a[i] = (digit_t)(val % BASE);
-            carry = (digit_t)(val / BASE);
+    // Single-digit divisor optimization
+    if (n == 1) {
+        int2048 quotient;
+        quotient.negative = false;
+        quotient.digits.resize(dividend.digits.size(), 0);
+        
+        __int128 carry = 0;
+        for (int i = dividend.digits.size() - 1; i >= 0; --i) {
+            __int128 current = carry * BASE + dividend.digits[i];
+            quotient.digits[i] = (digit_t)(current / divisor.digits[0]);
+            carry = current % divisor.digits[0];
         }
         
-        std::vector<digit_t> b_normalized = b;
-        carry = 0;
-        for (size_t i = 0; i < b_normalized.size() || carry; ++i) {
-            if (i >= b_normalized.size()) b_normalized.push_back(0);
-            __int128 val = (__int128)b_normalized[i] * d + carry;
-            b_normalized[i] = (digit_t)(val % BASE);
-            carry = (digit_t)(val / BASE);
-        }
-        return abs_divide_normalized(a, b_normalized, d, m, n);
+        quotient.trim();
+        int2048 remainder((long long)carry);
+        return {quotient, remainder};
     }
 
-    return abs_divide_normalized(a, b, 1, m, n);
+    int2048 quotient;
+    quotient.negative = false;
+    quotient.digits.resize(m + 1, 0);
+    
+    int2048 remainder = dividend;
+
+    // Main division loop - process from most significant to least
+    for (int j = m; j >= 0; --j) {
+        // Estimate q using top 1-2 digits of remainder and top digit of divisor
+        int rem_digits = remainder.digits.size();
+        int needed_digits = n + j;
+        
+        digit_t q = 0;
+        
+        if (rem_digits > needed_digits) {
+            // We have extra digit - use top 2 digits of remainder
+            __int128 r_high = remainder.digits[needed_digits];
+            r_high = r_high * BASE + remainder.digits[needed_digits - 1];
+            __int128 d_high = divisor.digits.back();
+            q = (digit_t)(r_high / d_high);
+            if (q >= BASE) q = BASE - 1;
+        } else if (rem_digits == needed_digits) {
+            // Same number of digits - use top digit
+            __int128 r_high = remainder.digits[needed_digits - 1];
+            __int128 d_high = divisor.digits.back();
+            q = (digit_t)(r_high / d_high);
+            if (q >= BASE) q = BASE - 1;
+        } else {
+            q = 0;
+        }
+        
+        // Use binary search to find the correct q
+        // Find the largest q where divisor*q*BASE^j <= remainder
+        if (q > 0) {
+            // First check if our estimate is too high
+            int2048 test_product = shift_left(multiply_by_digit(divisor, q), j);
+            int cmp2 = remainder.abs_compare(test_product);
+            
+            // If estimate is too low, try to find a better upper bound
+            if (cmp2 >= 0) {
+                // q is OK or too small, try to find the maximum
+                digit_t q_low = q;
+                digit_t q_high = q;
+                while (true) {
+                    digit_t next_q = q_high * 2;
+                    if (next_q >= BASE) break;
+                    int2048 next_product = shift_left(multiply_by_digit(divisor, next_q), j);
+                    int cmp3 = remainder.abs_compare(next_product);
+                    if (cmp3 >= 0) {
+                        q_high = next_q;
+                    } else {
+                        break;
+                    }
+                }
+                
+                // Binary search between q_low and q_high
+                digit_t best_q = q_low;
+                while (q_low <= q_high) {
+                    digit_t q_mid = q_low + (q_high - q_low) / 2;
+                    int2048 mid_product = shift_left(multiply_by_digit(divisor, q_mid), j);
+                    int cmp3 = remainder.abs_compare(mid_product);
+                    if (cmp3 >= 0) {
+                        best_q = q_mid;
+                        q_low = q_mid + 1;
+                    } else {
+                        q_high = q_mid - 1;
+                    }
+                }
+                q = best_q;
+            } else {
+                // q is too high, search downward
+                digit_t q_low = 0;
+                digit_t q_high = q - 1;
+                digit_t best_q = 0;
+                while (q_low <= q_high) {
+                    digit_t q_mid = q_low + (q_high - q_low) / 2;
+                    int2048 mid_product = shift_left(multiply_by_digit(divisor, q_mid), j);
+                    int cmp3 = remainder.abs_compare(mid_product);
+                    if (cmp3 >= 0) {
+                        best_q = q_mid;
+                        q_low = q_mid + 1;
+                    } else {
+                        q_high = q_mid - 1;
+                    }
+                }
+                q = best_q;
+            }
+        }
+        
+        if (q > 0) {
+            int2048 product = shift_left(multiply_by_digit(divisor, q), j);
+            remainder = abs_subtract(remainder, product);
+        }
+        
+        quotient.digits[j] = q;
+    }
+
+    quotient.trim();
+    remainder.trim();
+    return {quotient, remainder};
 }
 
-// Add
 int2048 &int2048::add(const int2048 &other) {
     if (negative == other.negative) {
         int2048 result = abs_add(*this, other);
@@ -658,16 +597,9 @@ int2048 &int2048::operator/=(const int2048 &other) {
 
     bool signs_differ = negative != other.negative;
     
-    // Compute absolute division
     auto [quotient, remainder] = abs_divide(*this, other);
     
-    // For floor division:
-    // When signs differ and there's a non-zero remainder, we need to subtract 1
-    // Examples:
-    //   -10 / 3: |10| / |3| = 3 rem 1, signs differ, non-zero rem, so -(3 + 1) = -4
-    //   10 / -3: same logic = -4
-    //   -10 / -3: |10| / |3| = 3 rem 1, signs same, so 3
-    
+    // For floor division: if signs differ and remainder != 0, decrement quotient
     if (signs_differ && !remainder.is_zero()) {
         quotient = abs_add(quotient, int2048(1));
         quotient.negative = true;
@@ -686,7 +618,6 @@ int2048 operator/(int2048 a, const int2048 &b) {
 }
 
 int2048 &int2048::operator%=(const int2048 &other) {
-    // x % y = x - (x / y) * y
     int2048 div = *this / other;
     int2048 result = *this - div * other;
     *this = result;
@@ -739,7 +670,7 @@ bool operator!=(const int2048 &a, const int2048 &b) {
 
 bool operator<(const int2048 &a, const int2048 &b) {
     if (a.negative != b.negative) {
-        return a.negative;  // negative is always less than positive
+        return a.negative;
     }
     if (a.is_zero() && b.is_zero()) return false;
     if (a.digits.size() != b.digits.size()) {
