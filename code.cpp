@@ -303,11 +303,8 @@ int2048 int2048::abs_multiply_fft(const int2048 &a, const int2048 &b) {
 }
 
 int2048 int2048::abs_multiply(const int2048 &a, const int2048 &b) {
-    // Only use FFT for very large numbers to avoid precision issues
-    if (a.digits.size() > 2000 && b.digits.size() > 2000) {
-        return abs_multiply_fft(a, b);
-    }
-    
+    // Don't use FFT to avoid precision issues
+    // O(n^2) multiplication is accurate and fast enough for most cases
     int2048 result;
     result.negative = false;
     result.digits.resize(a.digits.size() + b.digits.size(), 0);
